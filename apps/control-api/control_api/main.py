@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import get_settings
-from .db import SessionLocal, create_all
+from .db import SessionLocal, apply_migrations, create_all
 from .routers import (
     access,
     agents,
@@ -55,7 +55,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    create_all()
+    if settings.run_migrations:
+        apply_migrations()
+    else:
+        create_all()
     with SessionLocal() as db:
         summary = bootstrap(db)
         logger.info("bootstrap complete: %s", {k: v for k, v in summary.items() if k != "gateway_api_key"})

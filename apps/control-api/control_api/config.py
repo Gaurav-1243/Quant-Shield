@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     #: Fail-closed behaviour when a security dependency is unavailable.
     fail_closed: bool = True
 
+    #: Apply Alembic migrations at start-up (the supported path for real
+    #: deployments). Local development and tests keep using create_all().
+    run_migrations: bool = False
+
     def resolved_data_dir(self) -> Path:
         path = Path(os.environ.get("QS_DATA_DIR", self.data_dir)).expanduser().resolve()
         path.mkdir(parents=True, exist_ok=True)

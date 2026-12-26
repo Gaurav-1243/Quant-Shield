@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+# ---- dashboard build -------------------------------------------------------
+FROM node:22-alpine AS dashboard
+WORKDIR /ui
+COPY apps/admin-dashboard/package.json apps/admin-dashboard/package-lock.json* ./
+RUN npm install --no-audit --no-fund
+COPY apps/admin-dashboard/ ./
+RUN npm run build
+
+# ---- control plane --------------------------------------------------------
+FROM python:3.11-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    QS_DATA_DIR=/data \
+    QS_DATABASE_URL=postgresql+psycopg://quantshield:quantshield@postgres:5432/quantshield \
+    QS_RUN_MIGRATIONS=true
+
+WORKDIR /app
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libyara10 2>/dev/null || true \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml README.md ./
+COPY apps ./apps
+COPY components ./components
+COPY packages ./packages
+COPY scripts ./scripts
+RUN pip install --no-cache-dir ".[postgres]"
+
+COPY --from=dashboard /ui/dist ./apps/admin-dashboard/dist
+
+RUN useradd --system --uid 10001 --create-home quantshield \
+ && mkdir -p /data && chown -R quantshield:quantshield /data /app
+USER quantshield
+
+EXPOSE 8000
+HEALTHCHECK --interval=20s --timeout=5s --start-period=40s --retries=5 \
+  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status==200 else 1)"
+CMD ["quantshield-api", "--host", "0.0.0.0", "--port", "8000"]
