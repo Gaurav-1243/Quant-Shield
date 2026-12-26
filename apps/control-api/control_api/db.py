@@ -1,0 +1,64 @@
+"""Database engine, session factory and declarative base."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from .config import get_settings
+
+settings = get_settings()
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _engine_kwargs(url: str) -> dict:
+    if url.startswith("sqlite"):
+        return {"connect_args": {"check_same_thread": False}, "pool_pre_ping": True}
+    return {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20}
+
+
+engine = create_engine(settings.database_url, future=True, **_engine_kwargs(settings.database_url))
+
+
+if settings.database_url.startswith("sqlite"):
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_connection, _record):  # pragma: no cover - driver hook
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
+def get_db() -> Iterator[Session]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def create_all() -> None:
+    """Create tables for local development/testing.
+
+    Alembic migrations are the supported path for real deployments
+    (``alembic upgrade head``); this helper keeps tests and the MVP bootstrap
+    fast and is safe because migrations and models share the same metadata.
+    """
+    from . import models  # noqa: F401  (register mappers)
+
+    Base.metadata.create_all(bind=engine)
+
+
+def drop_all() -> None:
+    from . import models  # noqa: F401
+
+    Base.metadata.drop_all(bind=engine)

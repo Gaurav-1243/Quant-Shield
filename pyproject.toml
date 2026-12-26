@@ -1,0 +1,81 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantshield"
+version = "0.9.0"
+description = "QuantShield - enterprise post-quantum security and resilience platform (reference implementation)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+  # Web / API layer
+  "fastapi>=0.115,<1.0",
+  "uvicorn[standard]>=0.32,<1.0",
+  "pydantic>=2.9,<3.0",
+  "pydantic-settings>=2.6,<3.0",
+  "python-multipart>=0.0.12",
+  # Persistence
+  "SQLAlchemy>=2.0,<2.1",
+  "alembic>=1.14,<2.0",
+  # Security
+  "argon2-cffi>=23.1",           # Argon2id password hashing
+  "PyJWT>=2.9,<3.0",             # session tokens (HS256, server-side session records)
+  "pyotp>=2.9,<3.0",             # RFC 6238 TOTP for MFA
+  "cryptography>=51.0",          # ML-KEM / ML-DSA / AES-GCM / X25519 / HKDF
+  "webauthn>=2.4,<3.0",          # WebAuthn / passkeys (optional capability, graceful if absent)
+  "yara-python>=4.5; platform_system != 'Windows'",  # optional malware-rule engine
+  # Analytics
+  "numpy>=2.0",
+  "scikit-learn>=1.5",           # optional anomaly detection model
+  # Clients / ops
+  "httpx>=0.27,<1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.7",
+]
+postgres = ["psycopg[binary]>=3.2"]
+
+[project.scripts]
+quantshield-api = "quantshield_cli.cli:api"
+quantshield-gateway = "quantshield_cli.cli:gateway"
+quantshield-agent = "quantshield_cli.cli:agent"
+quantshield-demo = "quantshield_cli.cli:demo"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = [
+  "apps/control-api",
+  "apps/demo-protected-app",
+  "components/gateway",
+  "components/server-agent",
+  "components/dataguard",
+  "components/threatguard",
+  "components/recoveryguard",
+  "packages/crypto-adapters",
+  "packages/shared-schemas",
+  "packages/policy-models",
+  "packages/cli-utils",
+]
+exclude = ["tests*", "alembic*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+  "security: negative-path security regression tests",
+  "integration: multi-component integration tests",
+  "slow: longer running tests",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
