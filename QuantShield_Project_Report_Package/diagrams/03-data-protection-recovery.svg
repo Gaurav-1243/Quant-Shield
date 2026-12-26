@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760">
+<title>Data Protection and Recovery</title>
+<desc>Encryption, integrity evidence and recovery must use separated trust boundaries</desc>
+<rect width="1200" height="760" fill="#f7f9fc"/>
+<text x="60" y="64" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="#152238">Data Protection and Recovery</text>
+<text x="60" y="98" font-family="Arial,sans-serif" font-size="16" fill="#52627a">Encryption, integrity evidence and recovery must use separated trust boundaries</text>
+<path d="M 195.0 180 L 505.0 255" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 505.0 180 L 900.0 255" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 900.0 255 L 900.0 340" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 900.0 340 L 505.0 415" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 900.0 415 L 505.0 510" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 505.0 510 L 900.0 585" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#6b7c93"/></marker></defs>
+<rect x="80" y="180" width="230" height="75" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="195.0" y="217.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">Application data</text>
+<rect x="390" y="180" width="230" height="75" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="505.0" y="217.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">Authorization check</text>
+<rect x="700" y="180" width="400" height="75" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="900.0" y="205.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">Authenticated encryption</text>
+<text x="900.0" y="230.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">managed data key</text>
+<rect x="700" y="340" width="400" height="75" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="900.0" y="377.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">Protected data store</text>
+<rect x="390" y="340" width="230" height="75" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="505.0" y="365.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">Integrity manifest</text>
+<text x="505.0" y="390.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">version and audit evidence</text>
+<rect x="390" y="510" width="230" height="75" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="505.0" y="535.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">Isolated backup</text>
+<text x="505.0" y="560.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">separate credentials</text>
+<rect x="700" y="510" width="400" height="75" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="900.0" y="535.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">Verify then restore</text>
+<text x="900.0" y="560.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">controlled recovery</text>
+<text x="60" y="720" font-family="Arial,sans-serif" font-size="13" fill="#64748b">QuantShield concept diagram • Proposed design • Validate before production use</text></svg>

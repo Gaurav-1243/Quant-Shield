@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760">
+<title>QuantShield Implementation Roadmap</title>
+<desc>Build a narrow prototype, measure it, then expand and independently validate</desc>
+<rect width="1200" height="760" fill="#f7f9fc"/>
+<text x="60" y="64" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="#152238">QuantShield Implementation Roadmap</text>
+<text x="60" y="98" font-family="Arial,sans-serif" font-size="16" fill="#52627a">Build a narrow prototype, measure it, then expand and independently validate</text>
+<path d="M 127.5 250 L 312.5 360" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 312.5 250 L 497.5 360" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 497.5 250 L 682.5 360" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 682.5 250 L 867.5 360" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 867.5 250 L 1052.5 360" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 1052.5 360 L 600.0 500" stroke="#6b7c93" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#6b7c93"/></marker></defs>
+<rect x="50" y="250" width="155" height="110" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="127.5" y="293.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">0. Threat model</text>
+<text x="127.5" y="318.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">requirements</text>
+<rect x="235" y="250" width="155" height="110" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="312.5" y="293.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">1. Identity</text>
+<text x="312.5" y="318.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">policy</text>
+<rect x="420" y="250" width="155" height="110" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="497.5" y="293.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">2. Gateway</text>
+<text x="497.5" y="318.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">server agent</text>
+<rect x="605" y="250" width="155" height="110" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="682.5" y="293.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">3. Integrity</text>
+<text x="682.5" y="318.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">recovery</text>
+<rect x="790" y="250" width="155" height="110" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="867.5" y="293.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">4. PQC proof</text>
+<text x="867.5" y="318.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">of concept</text>
+<rect x="975" y="250" width="155" height="110" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="1052.5" y="293.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">5. Threat</text>
+<text x="1052.5" y="318.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">analytics</text>
+<rect x="420" y="500" width="360" height="100" rx="16" fill="#ffffff" stroke="#2f5d8a" stroke-width="2.5"/>
+<text x="600.0" y="538.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">6. Independent</text>
+<text x="600.0" y="563.0" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#18324f">validation</text>
+<text x="60" y="720" font-family="Arial,sans-serif" font-size="13" fill="#64748b">QuantShield concept diagram • Proposed design • Validate before production use</text></svg>
