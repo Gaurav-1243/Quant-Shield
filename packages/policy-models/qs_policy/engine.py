@@ -60,6 +60,7 @@ def evaluate(req: AccessRequest, policies: list[PolicyRule]) -> AccessDecision:
 
     reasons: list[str] = []
     evaluated = 0
+    risk_blocked_rule: PolicyRule | None = None
     for rule in sorted(policies, key=lambda p: (p.priority, p.id)):
         if not rule.matches(req):
             continue
@@ -67,6 +68,10 @@ def evaluate(req: AccessRequest, policies: list[PolicyRule]) -> AccessDecision:
         failures = rule.condition_failures(req)
         if failures:
             reasons.extend(f"policy '{rule.name}' skipped: {f}" for f in failures)
+            if not rule.condition_failures(req, ignore_risk=True):
+                # The only unmet condition is the risk ceiling: escalate instead of
+                # silently failing closed, so the caller can complete step-up.
+                risk_blocked_rule = risk_blocked_rule or rule
             continue
         decision = Decision(rule.decision)
         reasons.insert(0, f"matched policy '{rule.name}' (priority {rule.priority})")
@@ -80,6 +85,22 @@ def evaluate(req: AccessRequest, policies: list[PolicyRule]) -> AccessDecision:
             evaluated_policies=evaluated,
         )
         return _apply_risk_escalation(result, req)
+
+    if risk_blocked_rule is not None:
+        escalated = _apply_risk_escalation(
+            AccessDecision(
+                Decision.ALLOW,
+                reasons,
+                matched_policy_id=risk_blocked_rule.id,
+                matched_policy_name=risk_blocked_rule.name,
+                obligations=dict(risk_blocked_rule.obligations),
+                risk_score=req.context.risk_score,
+                evaluated_policies=evaluated,
+            ),
+            req,
+        )
+        if escalated.decision is not Decision.ALLOW:
+            return escalated
 
     reasons.insert(0, "no policy permits this request (default deny)")
     return AccessDecision(Decision.DENY, reasons, risk_score=req.context.risk_score, evaluated_policies=evaluated)

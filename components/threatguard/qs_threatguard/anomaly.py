@@ -19,6 +19,8 @@ alerts, it is not treated as proof of compromise.
 from __future__ import annotations
 
 import math
+import threading
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from statistics import median
@@ -34,7 +36,7 @@ FEATURE_NAMES = (
 )
 
 _SEVERITY_WEIGHT = {"info": 0.0, "low": 0.25, "medium": 0.5, "high": 0.75, "critical": 1.0}
-MIN_STATISTICAL_SAMPLES = 8
+MIN_STATISTICAL_SAMPLES = 20
 MIN_FOREST_SAMPLES = 50
 
 
@@ -108,12 +110,22 @@ class StatisticalDetector:
         for idx, value in enumerate(features):
             column = [row[idx] for row in self.history]
             med = median(column)
-            mad = median([abs(v - med) for v in column]) or 1e-6
+            raw_mad = median([abs(v - med) for v in column])
+            # Floor the scale so a degenerate baseline cannot manufacture enormous
+            # sigma values (a documented weakness of MAD on small samples).
+            mad = max(raw_mad, 0.05 * max(abs(med), 1.0), 0.5)
             z = 0.6745 * (value - med) / mad
             deviations.append(abs(z))
             explanation[FEATURE_NAMES[idx]] = round(z, 3)
         # A single strong deviation or a broad moderate deviation both matter.
         strongest = max(deviations) if deviations else 0.0
+        if strongest < 3.5:
+            return AnomalyResult(
+                score=0.0,
+                method="statistical-mad",
+                explainable_features=explanation,
+                note=f"no feature exceeded 3.5 robust-sigma (max {strongest:.2f}); learning {self.samples} events",
+            )
         broad = sum(1 for d in deviations if d > 2.5) / max(len(deviations), 1)
         raw = 100.0 * (1.0 - math.exp(-(strongest / 6.0) - broad))
         result = AnomalyResult(
@@ -131,10 +143,13 @@ class StatisticalDetector:
 class IsolationForestDetector:
     """Isolation Forest over observed feature vectors (optional capability)."""
 
-    def __init__(self, window: int = 1000) -> None:
+    def __init__(self, window: int = 1000, retrain_every: int = 100) -> None:
         self.history: deque[list[float]] = deque(maxlen=window)
         self._model = None
         self._trained_at = 0
+        self._retrain_every = retrain_every
+        self._training = False
+        self._lock = threading.Lock()
 
     @property
     def available(self) -> bool:
@@ -152,20 +167,61 @@ class IsolationForestDetector:
     def observe(self, features: list[float]) -> None:
         self.history.append(list(features))
 
-    def _train(self) -> None:
-        from sklearn.ensemble import IsolationForest
+    def _fit(self, snapshot: list[list[float]]) -> None:
+        try:
+            from sklearn.ensemble import IsolationForest
 
-        self._model = IsolationForest(n_estimators=100, contamination="auto", random_state=42)
-        self._model.fit(list(self.history))
-        self._trained_at = len(self.history)
+            model = IsolationForest(n_estimators=100, contamination="auto", random_state=42)
+            model.fit(snapshot)
+        except Exception:  # pragma: no cover - depends on the local sklearn build
+            model = None
+        with self._lock:
+            self._model = model
+            self._trained_at = len(snapshot)
+            self._training = False
+
+    def train(self, timeout: float = 30.0) -> bool:
+        """Train synchronously on the observed history (used at start-up and in tests)."""
+        if not self.available or self.samples < MIN_FOREST_SAMPLES:
+            return False
+        with self._lock:
+            self._training = True
+        self._fit(list(self.history))
+        deadline = time.monotonic() + timeout
+        while self._training and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return self._model is not None
+
+    def _maybe_retrain_in_background(self) -> None:
+        """Retraining is off the request path: scoring keeps using the previous model."""
+        if not self.available or self.samples < MIN_FOREST_SAMPLES:
+            return
+        if self._training:
+            return
+        if self._model is not None and self.samples - self._trained_at < self._retrain_every:
+            return
+        with self._lock:
+            if self._training:
+                return
+            self._training = True
+        snapshot = list(self.history)
+        threading.Thread(target=self._fit, args=(snapshot,), name="qs-anomaly-train", daemon=True).start()
 
     def score(self, features: list[float]) -> AnomalyResult:
         if not self.available:
             return AnomalyResult(0.0, "isolation-forest", {}, "scikit-learn not installed")
         features = [float(f) for f in features]
-        if self.samples >= MIN_FOREST_SAMPLES and (self._model is None or self.samples - self._trained_at >= 25):
-            self._train()
-        if self._model is None:
+        self._maybe_retrain_in_background()
+        model = self._model
+        if model is None and self._training:
+            self.observe(features)
+            return AnomalyResult(
+                0.0,
+                "isolation-forest",
+                dict(zip(FEATURE_NAMES, features, strict=True)),
+                "isolation forest is training in the background",
+            )
+        if model is None:
             self.observe(features)
             return AnomalyResult(
                 0.0,
@@ -173,7 +229,7 @@ class IsolationForestDetector:
                 dict(zip(FEATURE_NAMES, features, strict=True)),
                 f"waiting for {MIN_FOREST_SAMPLES} observed events ({self.samples} so far)",
             )
-        decision = float(self._model.decision_function([features])[0])
+        decision = float(model.decision_function([features])[0])
         # decision_function ~0.5 inliers .. negative outliers; map to 0-100.
         score = max(0.0, min(100.0, (0.15 - decision) * 250.0))
         self.observe(features)
@@ -191,6 +247,10 @@ class AnomalyEngine:
     def __init__(self) -> None:
         self.statistical = StatisticalDetector()
         self.forest = IsolationForestDetector()
+
+    def warm_up(self, timeout: float = 30.0) -> bool:
+        """Train the optional forest on already-observed telemetry."""
+        return self.forest.train(timeout=timeout)
 
     def evaluate(self, features: list[float]) -> AnomalyResult:
         stat = self.statistical.score(features)

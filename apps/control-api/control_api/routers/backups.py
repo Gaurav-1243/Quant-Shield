@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from ..deps import Principal, require_permission
-from ..models import Backup, RestoreOperation
+from ..models import AuditLog, Backup, RestoreOperation
 from ..serializers import backup_out, restore_out
 from ..services import backups as backup_service
 
@@ -157,9 +157,17 @@ def recovery_status(
     backups = db.execute(select(Backup)).scalars().all()
     operations = db.execute(select(RestoreOperation)).scalars().all()
     verified = sum(1 for b in backups if b.verified_at is not None)
+    last_drill = db.execute(
+        select(AuditLog.ts)
+        .where(AuditLog.action == "recovery.drill.completed")
+        .order_by(AuditLog.ts.desc())
+        .limit(1)
+    ).scalar_one_or_none()
     return {
         "backups": len(backups),
         "verified": verified,
+        "verified_backups": verified,
+        "last_drill_at": last_drill.isoformat() if last_drill else None,
         "pending_restores": sum(1 for o in operations if o.status == "pending_approval"),
         "completed_restores": sum(1 for o in operations if o.status == "completed"),
         "failed_restores": sum(1 for o in operations if o.status == "failed"),

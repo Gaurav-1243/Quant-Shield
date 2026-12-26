@@ -70,6 +70,7 @@ def simulate(
         ip_address=client_ip(request),
         gateway_id=None,
         mfa_verified=None,
+        assume_session=True,
         emit_event=False,
     )
     if payload.risk_score_override is not None:

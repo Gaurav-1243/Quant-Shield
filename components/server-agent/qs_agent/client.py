@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import time
+import uuid
 from typing import Any
 
 import httpx
@@ -25,12 +26,14 @@ class AgentClient:
 
     def _headers(self, method: str, path: str, body: bytes) -> dict[str, str]:
         timestamp = str(int(time.time()))
-        message = f"{timestamp}\n{method}\n{path}\n{hashlib.sha256(body).hexdigest()}".encode()
+        nonce = uuid.uuid4().hex
+        message = f"{timestamp}\n{method}\n{path}\n{nonce}\n{hashlib.sha256(body).hexdigest()}".encode()
         signature = hmac.new(bytes.fromhex(self._digest), message, hashlib.sha256).hexdigest()
         return {
             "X-QS-Agent-Id": self.agent_id,
             "X-QS-Api-Key": self.api_key,
             "X-QS-Timestamp": timestamp,
+            "X-QS-Nonce": nonce,
             "X-QS-Signature": signature,
             "Content-Type": "application/json",
         }

@@ -18,7 +18,6 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
-    DateTime,
     Float,
     ForeignKey,
     Index,
@@ -29,7 +28,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .db import Base
+from .db import Base, UTCDateTime
 
 
 def new_id() -> str:
@@ -41,9 +40,9 @@ def utcnow() -> datetime:
 
 
 class TimestampMixin:
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+        UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False
     )
 
 
@@ -95,8 +94,8 @@ class User(Base, TimestampMixin):
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     mfa_secret_wrapped: Mapped[str | None] = mapped_column(Text, nullable=True)
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0)
-    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
@@ -110,10 +109,10 @@ class UserSession(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     device_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     revoked_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     mfa_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -138,7 +137,7 @@ class PasskeyCredential(Base, TimestampMixin):
     public_key_b64: Mapped[str] = mapped_column(Text)
     sign_count: Mapped[int] = mapped_column(Integer, default=0)
     transports: Mapped[list] = mapped_column(JSON, default=list)
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 # ---------------------------------------------------------------------------
@@ -162,9 +161,9 @@ class Device(Base, TimestampMixin):
     public_key_b64: Mapped[str] = mapped_column(Text, default="")
     signing_algorithm: Mapped[str] = mapped_column(String(40), default="ML-DSA-65")
     key_fingerprint: Mapped[str] = mapped_column(String(80), default="")
-    enrolled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    enrolled_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     revoked_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     notes: Mapped[str] = mapped_column(String(500), default="")
@@ -183,9 +182,9 @@ class DeviceCredential(Base, TimestampMixin):
     credential_type: Mapped[str] = mapped_column(String(40), default="ml-dsa-65")
     fingerprint: Mapped[str] = mapped_column(String(120))
     serial: Mapped[str] = mapped_column(String(80), default="")
-    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    issued_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
 
     device: Mapped[Device] = relationship(back_populates="credentials")
@@ -211,10 +210,10 @@ class CryptoKey(Base, TimestampMixin):
     wrapped_private: Mapped[str | None] = mapped_column(Text, nullable=True)
     private_format: Mapped[str] = mapped_column(String(20), default="seed")
     rotated_from: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     use_count: Mapped[int] = mapped_column(Integer, default=0)
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     key_meta: Mapped[dict] = mapped_column("key_metadata", JSON, default=dict)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
@@ -252,7 +251,7 @@ class PolicyVersion(Base):
     document: Mapped[dict] = mapped_column(JSON)
     note: Mapped[str] = mapped_column(String(255), default="")
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     __table_args__ = (UniqueConstraint("policy_id", "version", name="uq_policy_version"),)
 
@@ -275,7 +274,7 @@ class PolicyDecisionRecord(Base):
     latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
     gateway_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    evaluated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
 
 class ProtectedResource(Base, TimestampMixin):
@@ -306,7 +305,7 @@ class ProtectedFile(Base, TimestampMixin):
     owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     current_version: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(20), default="protected")
-    last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_integrity_status: Mapped[str] = mapped_column(String(20), default="unknown")
     description: Mapped[str] = mapped_column(String(500), default="")
 
@@ -332,7 +331,7 @@ class FileVersion(Base):
     kem_algorithm: Mapped[str | None] = mapped_column(String(60), nullable=True)
     manifest_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
 
     file: Mapped[ProtectedFile] = relationship(back_populates="versions")
@@ -350,8 +349,8 @@ class FileManifest(Base):
     signature_b64: Mapped[str] = mapped_column(Text)
     algorithm: Mapped[str] = mapped_column(String(60), default="ML-DSA-65")
     key_id: Mapped[str] = mapped_column(String(120))
-    signed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    signed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="valid")
 
 
@@ -375,8 +374,8 @@ class SecurityEvent(Base):
     gateway_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     event_metadata: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
     alert_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     incident_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
@@ -400,8 +399,8 @@ class Alert(Base, TimestampMixin):
     incident_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     assignee: Mapped[str | None] = mapped_column(String(36), nullable=True)
     tags: Mapped[list] = mapped_column(JSON, default=list)
-    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class Incident(Base, TimestampMixin):
@@ -415,7 +414,7 @@ class Incident(Base, TimestampMixin):
     owner: Mapped[str | None] = mapped_column(String(36), nullable=True)
     related_events: Mapped[list] = mapped_column(JSON, default=list)
     containment_actions: Mapped[list] = mapped_column(JSON, default=list)
-    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 # ---------------------------------------------------------------------------
@@ -435,10 +434,10 @@ class GatewayNode(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)
     version: Mapped[str] = mapped_column(String(40), default="")
     routes: Mapped[list] = mapped_column(JSON, default=list)
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     requests_served: Mapped[int] = mapped_column(Integer, default=0)
     requests_denied: Mapped[int] = mapped_column(Integer, default=0)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class Agent(Base, TimestampMixin):
@@ -458,8 +457,8 @@ class Agent(Base, TimestampMixin):
     health: Mapped[dict] = mapped_column(JSON, default=dict)
     inventory: Mapped[dict] = mapped_column(JSON, default=dict)
     labels: Mapped[dict] = mapped_column(JSON, default=dict)
-    last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     revoked_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
@@ -472,9 +471,9 @@ class EnrollmentToken(Base):
     kind: Mapped[str] = mapped_column(String(20), default="agent")  # agent | device
     label: Mapped[str] = mapped_column(String(160), default="")
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     max_uses: Mapped[int] = mapped_column(Integer, default=1)
     uses: Mapped[int] = mapped_column(Integer, default=0)
 
@@ -487,8 +486,8 @@ class FimTarget(Base, TimestampMixin):
     path: Mapped[str] = mapped_column(String(500))
     baseline_sha256: Mapped[str] = mapped_column(String(64), default="")
     baseline_size: Mapped[int] = mapped_column(Integer, default=0)
-    baseline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    baseline_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_status: Mapped[str] = mapped_column(String(20), default="unknown")
 
     __table_args__ = (UniqueConstraint("agent_id", "path", name="uq_fim_agent_path"),)
@@ -517,8 +516,8 @@ class Backup(Base, TimestampMixin):
     signing_key_id: Mapped[str] = mapped_column(String(120), default="")
     status: Mapped[str] = mapped_column(String(20), default="available", index=True)
     immutable: Mapped[bool] = mapped_column(Boolean, default=True)
-    retention_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retention_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     verification: Mapped[dict] = mapped_column(JSON, default=dict)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
@@ -533,8 +532,8 @@ class RestoreOperation(Base):
     target_path: Mapped[str] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     verification: Mapped[dict] = mapped_column(JSON, default=dict)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     note: Mapped[str] = mapped_column(String(500), default="")
 
 
@@ -547,7 +546,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
     actor_type: Mapped[str] = mapped_column(String(30), default="system")
     actor_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     action: Mapped[str] = mapped_column(String(120), index=True)

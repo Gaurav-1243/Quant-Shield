@@ -102,7 +102,7 @@ class PolicyRule:
             return False
         return any(fnmatch(req.action, pattern) for pattern in self.actions)
 
-    def condition_failures(self, req: "AccessRequest") -> list[str]:
+    def condition_failures(self, req: "AccessRequest", *, ignore_risk: bool = False) -> list[str]:
         c, failures = self.conditions, []
         dev = req.device
         if c.device_statuses and dev.status not in c.device_statuses:
@@ -113,7 +113,7 @@ class PolicyRule:
             failures.append("device attestation evidence missing")
         if c.require_mfa and not (req.subject.mfa_verified or req.context.requires_mfa):
             failures.append("multi-factor authentication not verified for this session")
-        if c.max_risk_score is not None and req.context.risk_score > c.max_risk_score:
+        if not ignore_risk and c.max_risk_score is not None and req.context.risk_score > c.max_risk_score:
             failures.append(
                 f"risk score {req.context.risk_score:.1f} exceeds policy maximum {c.max_risk_score}"
             )

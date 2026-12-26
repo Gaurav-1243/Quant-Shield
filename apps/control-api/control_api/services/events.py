@@ -236,14 +236,17 @@ def ingest(
         db.flush()
         alerts.append(alert)
 
-    if anomaly_score >= 70.0 and not alerts:
+    if anomaly_score >= 85.0 and not alerts:
         alert = Alert(
             title=f"Behavioural anomaly detected (score {anomaly_score:.0f})",
-            severity="medium",
+            severity="low" if anomaly_score < 95.0 else "medium",
             status="open",
             rule="ANOM-001",
-            explanation=anomaly_payload.get("note", "Anomaly detector flagged this event stream."),
-            risk_score=min(100.0, anomaly_score),
+            explanation=(
+                anomaly_payload.get("note", "Anomaly detector flagged this event stream.")
+                + " Advisory signal for analyst review; not treated as proof of compromise."
+            ),
+            risk_score=min(45.0, anomaly_score * 0.45),
             event_id=event.id,
             tags=["anomaly"],
         )

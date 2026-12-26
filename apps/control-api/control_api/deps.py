@@ -126,11 +126,18 @@ def _verify_signature(request: Request, body: bytes, digest: str, node_label: st
         raise HTTPException(status_code=401, detail="Invalid request timestamp") from exc
     if abs(time.time() - ts_value) > settings.gateway_request_max_skew_seconds:
         raise HTTPException(status_code=401, detail="Signed request timestamp outside the permitted window")
-    message = f"{timestamp}\n{request.method}\n{request.url.path}\n{hashlib.sha256(body).hexdigest()}".encode()
+    nonce = request.headers.get("x-qs-nonce", "")
+    body_digest = hashlib.sha256(body).hexdigest()
+    if nonce:
+        message = f"{timestamp}\n{request.method}\n{request.url.path}\n{nonce}\n{body_digest}".encode()
+    else:  # legacy clients without a nonce: the signature itself is the replay key
+        message = f"{timestamp}\n{request.method}\n{request.url.path}\n{body_digest}".encode()
     expected = hmac.new(bytes.fromhex(digest), message, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, signature):
         raise HTTPException(status_code=401, detail="Request signature verification failed")
-    _check_replay(f"{digest[:16]}:{timestamp}:{signature[:24]}")
+    # A per-request nonce keeps two legitimate identical calls in the same second
+    # from being mistaken for a replay, while a replayed nonce is still rejected.
+    _check_replay(f"{digest[:16]}:{nonce or timestamp}:{signature[:24]}")
 
 
 async def get_gateway_node(

@@ -41,6 +41,10 @@ def risk_score_for(db: Session, *, user_id: str | None, device_id: str | None) -
 
     relevant: list[Alert] = []
     for alert in alerts:
+        if alert.rule.startswith("ANOM"):
+            # Behavioural anomaly scores are advisory signals, never authoritative
+            # risk on their own (see THREATGUARD design notes).
+            continue
         event = db.get(SecurityEvent, alert.event_id) if alert.event_id else None
         if event is None:
             continue
@@ -77,6 +81,7 @@ def decide(
     gateway_id: str | None = None,
     mfa_verified: bool | None = None,
     session_hint: UserSession | None = None,
+    assume_session: bool = False,
     emit_event: bool = True,
 ) -> dict[str, Any]:
     """Evaluate and record an access decision.
@@ -118,7 +123,7 @@ def decide(
             mfa_verified if mfa_verified is not None else (session.mfa_verified if session else False)
         ),
         groups=tuple(user.groups or []) if user else (),
-        session_valid=session is not None and session.active,
+        session_valid=(session is not None and session.active) or assume_session,
     )
     request = AccessRequest(
         subject=subject,
