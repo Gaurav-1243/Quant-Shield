@@ -47,7 +47,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
+        # CSP frame-ancestors supersedes X-Frame-Options in current browsers, so
+        # the legacy header is only emitted when explicitly configured.
+        response.headers.setdefault("Content-Security-Policy", f"frame-ancestors {settings.frame_ancestors}")
+        if settings.frame_options:
+            response.headers.setdefault("X-Frame-Options", settings.frame_options)
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
         return response
@@ -82,7 +86,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_origin_regex=r"https://.*\.e2b\.dev",
+        allow_origin_regex=r"https://([a-z0-9-]+\.)*(e2b\.app|e2b\.dev)",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

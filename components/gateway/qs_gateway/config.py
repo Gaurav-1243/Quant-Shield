@@ -25,6 +25,8 @@ class GatewaySettings(BaseSettings):
     rate_limit_per_session: int = 60
     fail_closed: bool = True
     control_plane_timeout_seconds: float = 5.0
+    #: Periodic heartbeat so the console can report gateway health.
+    heartbeat_interval_seconds: int = 60
     require_signature: bool = True
 
     #: Path prefix -> protected resource identifier.

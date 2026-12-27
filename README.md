@@ -147,6 +147,9 @@ Not claimed:
   never treated as proof of compromise.
 * TPM2 quotes are not cryptographically validated in this build.
 * The dashboard is served over plain HTTP locally; TLS termination belongs to your ingress.
+* Responses carry `Content-Security-Policy: frame-ancestors 'self' https://*.e2b.app https://*.e2b.dev`
+  so the hosted preview can embed the console. For a real deployment set
+  `QS_FRAME_ANCESTORS="'none'"` (and optionally `QS_FRAME_OPTIONS=DENY`).
 * SLH-DSA (FIPS 205) is unavailable in the pinned crypto build and is reported as such.
 
 ## Repository layout
