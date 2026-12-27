@@ -155,3 +155,32 @@ def test_rate_limit_enforced(gateway_client):
         statuses = [gateway_client.post("/authorize", json={"resource": "documents/handbook"}).status_code for _ in range(5)]
     assert 429 in statuses
     gateway_main.rate_limits.hits.clear()
+
+
+def test_landing_page_describes_enforcement_without_secrets(gateway_client):
+    before = gateway_main.stats["served"]
+    response = gateway_client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    body = response.text
+    assert gateway_main.settings.gateway_id in body
+    for route in gateway_main.settings.route_map:
+        assert route in body
+    assert "fail-closed" in body or "fail-closed" in body.lower()
+    # The landing page is informational: it never exposes the gateway API key and
+    # never reaches the control plane, so it does not count as a served request.
+    assert gateway_main.settings.api_key not in body
+    assert gateway_main.stats["served"] == before
+    assert "frame-ancestors" in response.headers["content-security-policy"]
+
+
+def test_gateway_cors_allows_preview_origin(gateway_client):
+    response = gateway_client.options(
+        "/docs/handbook",
+        headers={
+            "Origin": "https://8080-abc123.e2b.app",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert response.status_code in (200, 204)
+    assert response.headers["access-control-allow-origin"] == "https://8080-abc123.e2b.app"

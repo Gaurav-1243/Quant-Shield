@@ -76,6 +76,14 @@ and `var/` there too (`/mnt/d/...`) to avoid slow `ext4`-crossing I/O.
 .venv/bin/python -m uvicorn demo_app.main:app --port 8090 --app-dir apps/demo-protected-app
 ```
 
+## Gateway status page
+
+`http://127.0.0.1:8080/` renders a public status page for the enforcement point: node id, version,
+uptime, served/denied counters and the protected route table. Clicking a route demonstrates real
+enforcement — without a session every request is `403 DENY`, and unknown paths stay `404 DENY`. The
+page is served locally by the gateway: it never calls the control plane and never exposes the
+gateway API key. `/health`, `/status` and `POST /authorize` remain the machine-facing endpoints.
+
 ## End-to-end demonstration
 
 ```bash
