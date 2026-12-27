@@ -13,6 +13,8 @@ If the control plane cannot be reached the gateway fails closed (503).
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -42,8 +44,21 @@ client = ControlPlaneClient(
 stats = {"served": 0, "denied": 0, "started_at": time.time()}
 
 
+async def _heartbeat_loop() -> None:
+    """Keep the control plane's view of this node fresh (health + counters)."""
+    while True:
+        try:
+            await client.heartbeat(list(settings.route_map), stats["served"], stats["denied"])
+        except ControlPlaneError as exc:
+            logger.warning("heartbeat failed: %s", exc)
+        except asyncio.CancelledError:  # pragma: no cover - shutdown path
+            raise
+        await asyncio.sleep(settings.heartbeat_interval_seconds)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    heartbeat_task: asyncio.Task[None] | None = None
     if not settings.api_key:
         logger.error("QS_GW_API_KEY is not set: every authorization call will fail closed")
     else:
@@ -52,8 +67,15 @@ async def lifespan(app: FastAPI):
             logger.info("gateway %s registered with the control plane", settings.gateway_id)
         except ControlPlaneError as exc:
             logger.warning("control plane heartbeat failed at startup: %s", exc)
-    yield
-    await client.aclose()
+        heartbeat_task = asyncio.create_task(_heartbeat_loop(), name="qs-gateway-heartbeat")
+    try:
+        yield
+    finally:
+        if heartbeat_task is not None:
+            heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await heartbeat_task
+        await client.aclose()
 
 
 app = FastAPI(

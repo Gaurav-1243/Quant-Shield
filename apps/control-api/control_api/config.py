@@ -55,6 +55,18 @@ class Settings(BaseSettings):
     # CORS for the dashboard dev server
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+    #: Content-Security-Policy frame-ancestors for every response. The hosted
+    #: preview embeds the dashboard in an iframe served from the sandbox domain,
+    #: so that domain is allowed by default. Set QS_FRAME_ANCESTORS="'none'" to
+    #: forbid framing entirely (recommended when you publish the console behind
+    #: your own ingress).
+    frame_ancestors: str = "'self' https://*.e2b.app https://*.e2b.dev"
+
+    #: Legacy X-Frame-Options header. Left unset because a value such as DENY
+    #: contradicts a wider frame-ancestors list in older browsers; set
+    #: QS_FRAME_OPTIONS=DENY for clients that do not understand CSP.
+    frame_options: str | None = None
+
     #: Serve the built dashboard from the API process (single-container preview).
     serve_frontend: bool = True
     frontend_dist: Path = Path(__file__).resolve().parents[3] / "apps" / "admin-dashboard" / "dist"
