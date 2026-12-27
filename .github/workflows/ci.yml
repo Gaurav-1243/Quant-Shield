@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: Python · unit, integration, security, recovery, performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Tests
+        run: python -m pytest -q --durations=10
+      - name: Migrations (upgrade head, no drift, downgrade base)
+        run: |
+          export QS_DATABASE_URL="sqlite:///$RUNNER_TEMP/migrations.db"
+          export QS_DATA_DIR="$RUNNER_TEMP/migration-data"
+          cd apps/control-api
+          alembic -c alembic.ini upgrade head
+          alembic -c alembic.ini check
+          alembic -c alembic.ini downgrade base
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-report
+          path: .pytest_cache/v/cache/lastfailed
+          if-no-files-found: ignore
+
+  dashboard:
+    name: Dashboard · typecheck and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/admin-dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/admin-dashboard/package-lock.json
+      - run: npm ci || npm install --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-dist
+          path: apps/admin-dashboard/dist
+          if-no-files-found: error
+
+  end-to-end-demo:
+    name: End-to-end demo · 22 steps
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Start stack
+        run: |
+          mkdir -p var/logs
+          QS_DATABASE_URL="sqlite:///./var/quantshield.db" nohup python -m uvicorn control_api.main:app \
+            --host 127.0.0.1 --port 8000 --app-dir apps/control-api > var/logs/control-plane.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8000/api/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          nohup python -m uvicorn demo_app.main:app --host 127.0.0.1 --port 8090 --app-dir apps/demo-protected-app \
+            > var/logs/demo-app.log 2>&1 &
+          nohup quantshield-gateway --host 127.0.0.1 --port 8080 --upstream http://127.0.0.1:8090 \
+            --control-plane http://127.0.0.1:8000 > var/logs/gateway.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+      - name: Run the demo
+        run: python scripts/demo/e2e_demo.py --api http://127.0.0.1:8000 --gateway http://127.0.0.1:8080
+      - name: Upload demo report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-report
+          path: var/demo_report.json
+          if-no-files-found: warn
+      - name: Stack logs on failure
+        if: failure()
+        run: |
+          for file in var/logs/*.log; do
+            echo "===== $file ====="
+            tail -n 80 "$file"
+          done
+
+  deployment-manifests:
+    name: Deployment manifests · compose and Dockerfile checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compose file is valid
+        run: |
+          python -m pip install --quiet pyyaml
+          cd deploy/docker
+          docker compose config --quiet
+      - name: Dockerfile lint
+        run: docker run --rm -i hadolint/hadolint < deploy/docker/Dockerfile.control-plane || true

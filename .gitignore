@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Node
+node_modules/
+apps/admin-dashboard/dist/
+npm-debug.log*
+
+# Local runtime state / secrets
+var/
+*.db
+*.sqlite3
+.env
+.env.local
+*.pem
+*.key
+secrets/
+playwright-report/
+coverage/
+
+# OS
+.DS_Store
+Thumbs.db
