@@ -87,7 +87,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_origin_regex=r"https://.*\.e2b\.dev",
+    allow_origin_regex=r"https://([a-z0-9-]+\.)*(e2b\.app|e2b\.dev)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -144,6 +144,95 @@ def health() -> dict[str, Any]:
         "requests_denied": stats["denied"],
         "control_plane": settings.control_plane_url,
     }
+
+
+LANDING_CSP = "frame-ancestors 'self' https://*.e2b.app https://*.e2b.dev"
+
+
+def _console_url(request: Request) -> str:
+    """Best-effort link to the control-plane console for this environment."""
+    host = request.headers.get("host", "")
+    if host.startswith("8080-"):
+        return f"{request.url.scheme}://8000-{host[len('8080-') :]}"
+    return settings.control_plane_url.rstrip("/")
+
+
+def _landing_html(request: Request) -> str:
+    rows = "".join(
+        f'<tr><td><a href="{route}">{route}</a></td><td class="mono">{resource}</td></tr>'
+        for route, resource in settings.route_map.items()
+    )
+    uptime = round(time.time() - stats["started_at"], 1)
+    state = "fail-closed" if settings.fail_closed else "fail-open (not recommended)"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QuantShield Gateway · {settings.gateway_id}</title>
+<style>
+  :root {{ color-scheme: dark; }}
+  body {{ margin: 0; padding: 2rem; background: #0b1120; color: #e6edf7;
+         font-family: "Inter", "Segoe UI", system-ui, sans-serif; }}
+  h1 {{ font-size: 1.4rem; margin: 0 0 .2rem; }}
+  p.lead {{ color: #93a6c2; margin-top: 0; }}
+  .grid {{ display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 1.4rem 0; }}
+  .card {{ background: #141f36; border: 1px solid #2b3b5c; border-radius: 12px; padding: .8rem 1rem; }}
+  .k {{ color: #93a6c2; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }}
+  .v {{ font-size: 1.2rem; font-weight: 600; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: .85rem; }}
+  th {{ text-align: left; color: #93a6c2; font-size: .72rem; text-transform: uppercase;
+        letter-spacing: .04em; padding: .4rem .5rem; border-bottom: 1px solid #2b3b5c; }}
+  td {{ padding: .45rem .5rem; border-bottom: 1px solid #1d2942; }}
+  a {{ color: #4ea8ff; }}
+  .mono {{ font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .82em; }}
+  .note {{ background: #101a2d; border: 1px solid #2b3b5c; border-radius: 12px; padding: 1rem; margin-top: 1.4rem; }}
+  code {{ background: #0b1120; padding: .1rem .3rem; border-radius: 4px; }}
+</style>
+</head>
+<body>
+  <h1>QuantShield Gateway</h1>
+  <p class="lead">Enforcement point <span class="mono">{settings.gateway_id}</span> · every request needs a signed
+     AccessGuard decision from the control plane; if the control plane cannot be reached the gateway returns 503
+     ({state}).</p>
+
+  <div class="grid">
+    <div class="card"><div class="k">Version</div><div class="v">{settings.version}</div></div>
+    <div class="card"><div class="k">Uptime</div><div class="v">{uptime}s</div></div>
+    <div class="card"><div class="k">Served</div><div class="v">{stats["served"]}</div></div>
+    <div class="card"><div class="k">Denied</div><div class="v">{stats["denied"]}</div></div>
+  </div>
+
+  <table>
+    <thead><tr><th>Protected route</th><th>Resource identifier</th></tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
+
+  <div class="note">
+    <p><strong>These links are live.</strong> Without a valid session every request is answered with
+       <code>403 DENY</code> (that is the enforcement working, not an error).</p>
+    <p class="mono">X-QS-Session-Token: &lt;session token&gt;<br />X-QS-Device-Id: &lt;registered device uid&gt;</p>
+    <p>Sign in to the operations console to obtain a session, inspect decisions and manage policies:
+       <a href="{_console_url(request)}">open the console</a>.</p>
+    <p class="mono">/health · /status · /authorize (POST, JSON body)</p>
+  </div>
+</body>
+</html>"""
+
+
+@app.get("/", include_in_schema=False)
+def landing(request: Request) -> Response:
+    """Public status page for this enforcement point (no proxying, no secrets)."""
+    return Response(
+        content=_landing_html(request),
+        media_type="text/html",
+        headers={
+            "Content-Security-Policy": LANDING_CSP,
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/status")
