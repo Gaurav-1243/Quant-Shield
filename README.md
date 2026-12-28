@@ -183,15 +183,23 @@ scripts/{dev,test,demo}     developer scripts and the e2e demo
 
 ## Documentation
 
-Design documents, diagrams (SVG + Mermaid), research notes and the per-component status report are
-delivered as `QuantShield_Documentation.zip` outside this repository:
+Design documents, diagrams, research reports and the captured run evidence live in **Google Drive**, not in
+this repository — the repo stays code plus this README:
 
 ```
-PROJECT_DIAGRAMS/   implementation-accurate architecture, access, data and recovery diagrams
-TECHNICAL_DOCUMENTS/design notes, API map, operations runbook, implementation status report
-RESEARCH_REPORTS/   standards alignment notes (FIPS 203/204/205), threat model, evaluation notes
-RAW_MATERIAL/       captured run evidence: test output, demo report, migration and build logs
+QuantShield Documentation — v0.9.0   https://drive.google.com/drive/folders/1RChYalwMSoVdhVG4VOHloO2UIrbK4KIF
+├── 00_START_HERE_Documentation_Index.pdf   what is inside, where to start, what is not proven
+├── 01_PROJECT_DIAGRAMS/   ten figures, each as SVG, PNG (2x) and Mermaid source
+├── 02_TECHNICAL_DOCUMENTS/ TD-01 architecture · TD-02 security model · TD-03 cryptography
+│                           TD-04 runbook · TD-05 API · TD-06 verification (PDF + Markdown)
+├── 03_RESEARCH_REPORTS/   RR-01 PQ readiness · RR-02 harvest-now · RR-03 architecture options
+│                           RR-04 anomaly detection · RR-05 compliance mapping (PDF + Markdown)
+├── 04_RAW_MATERIAL/       test log, demo report, migration log, OpenAPI dump, environment, MANIFEST
+└── 05_ARCHIVE_PRIOR_PACKAGE/  the earlier report package, preserved unchanged
 ```
+
+The folder is shared per person, not published. Diagrams are generated from declarative layouts and the PDFs
+are rendered from Markdown, so the whole set can be regenerated after a code change instead of drifting.
 
 ## Licence
 

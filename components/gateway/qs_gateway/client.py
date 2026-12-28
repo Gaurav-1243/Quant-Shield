@@ -1,6 +1,7 @@
 """Signed client for the gateway -> control-plane interface.
 
-Protocol (documented in docs/TECHNICAL_DOCUMENTS/gateway_design.md):
+Protocol (see README -> "Gateway status page" and the architecture notes in the
+project documentation package; this module is the normative implementation):
 
 * transport: HTTPS in production (HTTP on loopback for local development)
 * credentials: ``X-QS-Gateway-Id`` and ``X-QS-Api-Key`` (gateway-scoped key)
