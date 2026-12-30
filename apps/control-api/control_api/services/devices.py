@@ -171,6 +171,82 @@ def verify_device_key(db: Session, device: Device, signature_b64: str) -> bool:
     return True
 
 
+def holds_own_key(device: Device) -> bool:
+    """True when the private key lives on the device, not in the control plane.
+
+    ``register_device`` records the mode it used. A client-provided key means the
+    control plane only ever saw the public half, so possession of the private key
+    is something the device has to *prove*; a server-generated development key is
+    stored wrapped in the database and cannot prove anything beyond a password.
+    """
+    evidence = device.attestation_evidence or {}
+    return evidence.get("mode") == "client-provided-key" and bool(device.public_key_b64)
+
+
+def issue_login_challenge(db: Session, device: Device) -> dict[str, Any]:
+    """Issue (or re-issue) the challenge a device signs to start a session."""
+    if device.status == "revoked":
+        raise DeviceError("Cannot issue a challenge for a revoked device")
+    if not device.public_key_b64:
+        raise DeviceError("Device has no registered public key")
+    challenge = issue_challenge(db, device)
+    return {
+        "device_uid": device.device_uid,
+        "challenge": challenge,
+        "algorithm": device.signing_algorithm,
+        "expires_in_seconds": CHALLENGE_TTL_MINUTES * 60,
+        "proof_required": holds_own_key(device),
+    }
+
+
+def verify_login_proof(
+    db: Session,
+    device: Device,
+    *,
+    challenge: str | None,
+    signature_b64: str | None,
+) -> bool:
+    """Verify a device signature over the outstanding challenge, and consume it.
+
+    Single use: a successful proof clears the challenge, so a captured
+    (challenge, signature) pair cannot be replayed into a second session.
+    """
+    evidence = dict(device.attestation_evidence or {})
+    expected = evidence.get("challenge")
+    issued = evidence.get("challenge_issued_at")
+    if not expected or not issued:
+        return False
+    if not challenge or not challenge == expected:
+        return False
+    issued_at = datetime.fromisoformat(issued)
+    if issued_at.tzinfo is None:
+        issued_at = issued_at.replace(tzinfo=UTC)
+    if utcnow() - issued_at > timedelta(minutes=CHALLENGE_TTL_MINUTES):
+        return False
+    if not signature_b64 or not device.public_key_b64:
+        return False
+    try:
+        verify(device.signing_algorithm, b64d(device.public_key_b64), b64d(signature_b64), expected.encode())
+    except Exception:
+        return False
+    evidence["challenge"] = None
+    evidence["challenge_consumed_at"] = utcnow().isoformat()
+    evidence["last_proof_algorithm"] = device.signing_algorithm
+    device.attestation_evidence = evidence
+    device.last_seen_at = utcnow()
+    db.flush()
+    audit_record(
+        db,
+        actor_type="device",
+        actor_id=device.device_uid,
+        action="device.proof.verified",
+        resource_type="device",
+        resource_id=device.device_uid,
+        details={"algorithm": device.signing_algorithm, "purpose": "login"},
+    )
+    return True
+
+
 def approve_trust(db: Session, device: Device, *, trust_level: int, actor_id: str, note: str = "") -> Device:
     if device.status == "revoked":
         raise DeviceError("Cannot trust a revoked device")

@@ -69,7 +69,7 @@ jobs:
           if-no-files-found: error
 
   end-to-end-demo:
-    name: End-to-end demo · 22 steps
+    name: End-to-end demo and adversarial verification · 23 steps
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -101,12 +101,16 @@ jobs:
           done
       - name: Run the demo
         run: python scripts/demo/e2e_demo.py --api http://127.0.0.1:8000 --gateway http://127.0.0.1:8080
+      - name: Adversarial verification (independent client)
+        run: python scripts/demo/verify_live.py --api http://127.0.0.1:8000 --gateway http://127.0.0.1:8080
       - name: Upload demo report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: demo-report
-          path: var/demo_report.json
+          path: |
+            var/demo_report.json
+            var/verify_report.json
           if-no-files-found: warn
       - name: Stack logs on failure
         if: failure()

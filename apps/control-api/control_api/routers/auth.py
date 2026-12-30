@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from ..deps import Principal, client_ip, get_current_principal
-from ..models import PasskeyCredential, User, UserSession
+from ..models import Device, PasskeyCredential, User, UserSession
 from ..permissions import permissions_for_role
 from ..serializers import session_out, user_out
+from ..security import login_limiter
 from ..services import identity as identity_service
 from ..services import keys as key_service
 
@@ -34,6 +35,16 @@ class LoginRequest(BaseModel):
     password: str
     totp_code: str | None = None
     device_uid: str | None = None
+    device_challenge: str | None = Field(
+        default=None, description="Challenge issued by POST /api/auth/device-challenge."
+    )
+    device_signature: str | None = Field(
+        default=None, description="Base64 ML-DSA signature over the challenge, made by the device key."
+    )
+
+
+class DeviceChallengeRequest(BaseModel):
+    device_uid: str
 
 
 class LogoutRequest(BaseModel):
@@ -54,6 +65,29 @@ class PasskeyRegisterVerify(BaseModel):
     name: str = "passkey"
 
 
+@router.post("/device-challenge")
+def device_challenge(payload: DeviceChallengeRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Hand a device the nonce it must sign to authenticate.
+
+    Unauthenticated by design — a device needs this before it has a session — but
+    rate limited per source, single use, and useless without the private key.
+    """
+    from ..services import devices as device_service
+
+    source = client_ip(request)
+    if not login_limiter.allow(f"device-challenge:{source or 'unknown'}", settings.login_rate_limit_per_minute):
+        raise HTTPException(status_code=429, detail="Too many challenge requests from this source")
+    device = db.execute(select(Device).where(Device.device_uid == payload.device_uid)).scalar_one_or_none()
+    if device is None:
+        raise HTTPException(status_code=404, detail="Unknown device")
+    try:
+        return device_service.issue_login_challenge(db, device)
+    except device_service.DeviceError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finally:
+        db.commit()
+
+
 @router.post("/login")
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
     try:
@@ -63,6 +97,8 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             password=payload.password,
             totp_code=payload.totp_code,
             device_uid=payload.device_uid,
+            device_challenge=payload.device_challenge,
+            device_signature=payload.device_signature,
             ip_address=client_ip(request),
             user_agent=request.headers.get("user-agent"),
         )
