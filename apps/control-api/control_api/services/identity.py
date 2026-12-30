@@ -154,6 +154,23 @@ def authenticate(
                 ),
             )
             raise AuthError("Device credential has been revoked", reason="device_revoked", status_code=403)
+        if device and device.owner_user_id and device.owner_user_id != user.id:
+            # A device enrolled to somebody else can never bind this identity's session.
+            event_service.ingest(
+                db,
+                SecurityEventIn(
+                    event_type=EventType.LOGIN_FAILURE,
+                    severity="high",
+                    source="control-api",
+                    message=f"Login for {email} attempted to bind device '{device.name}' owned by another identity",
+                    subject=email,
+                    user_id=user.id,
+                    device_id=device.id,
+                    ip_address=ip_address,
+                    metadata={"reason": "device_owner_mismatch", "device_registered": True},
+                ),
+            )
+            raise AuthError("Device is not enrolled to this account", reason="device_owner_mismatch", status_code=403)
 
     raw_token, token_digest = generate_session_token()
     expires_at = session_expiry()
