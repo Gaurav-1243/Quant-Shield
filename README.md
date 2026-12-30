@@ -119,6 +119,78 @@ challenge, plaintext on disk, a tampered envelope, a revoked device, and an API 
 capability it does not have. It exits non-zero the moment the platform becomes permissive, and CI
 runs it after the demo on every push.
 
+### Simulate an attack (the part judges remember)
+
+```bash
+.venv/bin/python scripts/demo/attack_sim.py                    # 16 scenarios against the live stack
+.venv/bin/python scripts/demo/attack_sim.py --include-outage   # also stops the control plane, checks fail-closed
+```
+
+Each scenario is an attempt written the way an attacker would try it, and it only passes when the
+platform refuses the attempt:
+
+| Attack | What it proves |
+| --- | --- |
+| 5 wrong passwords then the right one | lockout after `max_failed_logins`, `423` |
+| forged / unsigned JWT | tokens are signed, not decorative |
+| stolen session replayed from another device | session is bound to the device it was issued to |
+| login naming someone else's trusted device | `403`, device ownership is checked |
+| password with no device signature | key-holding devices must prove possession |
+| signature from an attacker-generated key | the public key on file is the only one that works |
+| replayed challenge/signature | challenges are single use |
+| standard user creates an admin account | RBAC, `403` |
+| standard user pulls the restricted export | policy, not authentication, decides |
+| `../` and `%2F` route confusion at the gateway | routes normalise, no traversal |
+| plaintext hunt across every stored artifact | nothing readable lands on disk |
+| request a legacy bulk cipher | AES-256-GCM is not negotiable |
+| flip a byte in the stored envelope | hash + AEAD detect it, download returns `409` |
+| upload the EICAR test payload | rejected `422` by the scanner before it is stored |
+| rewrite an audit row in the database | `/api/audit/verify` turns `valid: false` (row restored afterwards) |
+| stop the control plane mid-run | gateway answers `503`, never `ALLOW` |
+
+The report lands in `var/attack_report.json`; the exit code is non-zero the moment any scenario
+gets through. CI runs it after the demo and after `verify_live.py`.
+
+## Running it on Windows (WSL2)
+
+```powershell
+wsl --install -d Ubuntu            # once, then open Ubuntu
+```
+
+Inside WSL:
+
+```bash
+sudo apt update && sudo apt install -y python3.11 python3.11-venv build-essential
+git clone https://github.com/Gaurav-1243/Quant-Shield.git && cd Quant-Shield
+python3.11 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+scripts/dev/bootstrap.sh && scripts/dev/start.sh
+.venv/bin/python -m pytest -q                     # 141 passed
+.venv/bin/python scripts/demo/e2e_demo.py         # 50/50
+.venv/bin/python scripts/demo/attack_sim.py       # 16/16 defended
+```
+
+Browse to `http://localhost:8000/` from Windows — WSL2 forwards loopback automatically. Keep the
+checkout and `var/` inside the Linux filesystem (`~/Quant-Shield`, not `/mnt/c/...`); SQLite over
+the Windows boundary is slow and file locking is unreliable.
+
+## Before you expose it beyond localhost
+
+The prototype enforces its own rules, but a deployment can still undo them from the outside:
+
+* Publish **only** the gateway (and a TLS terminator). Never expose the control plane or the
+  upstream app — `deploy/docker/docker-compose.yml` already leaves the demo upstream unpublished,
+  and the gateway is only enforcing if it is the only way in.
+* Terminate TLS in Caddy/nginx in front of `:8080`; keep the dashboard/API on loopback.
+* Set `QS_ENVIRONMENT=production`, a fresh `QS_JWT_SECRET`, and rotate the bootstrap administrator;
+  do not run `scripts/dev/bootstrap.sh` on a server — it seeds the demo accounts and prints
+  development credentials.
+* `chmod 600 var/master.key var/jwt_secret.key`, back the master key up off-box, and keep it out
+  of the container image.
+* Ship `/api/audit` to append-only storage (S3 object lock) and keep backups on WORM media — that
+  is the fix for residual risk R7, the audit chain not being externally anchored.
+* Run the stack as a non-root systemd unit with `/data` as the only writable path, and forward
+  `/api/alerts` to your SIEM.
+
 ## Tests
 
 ```bash
