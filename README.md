@@ -143,6 +143,9 @@ Implemented and testable:
 * Gateway → control-plane calls are HMAC-SHA256 signed over
   `timestamp · method · path · nonce · sha256(body)` with a replay cache and a ±300 s window.
 * The gateway fails closed (`503`) when it cannot obtain a decision.
+* Device identity is bound to the session: a session only inherits the trust of the device recorded
+  at login, the request header cannot name a different device, and login refuses a device enrolled
+  to another account (`tests/security/test_device_binding.py`).
 * Private key material is wrapped with a master key held outside the database.
 * Audit entries chain `prev_hash → entry_hash`; modifying, deleting or reordering an entry is
   detectable via `/api/audit/verify`.

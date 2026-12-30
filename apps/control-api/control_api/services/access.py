@@ -93,9 +93,28 @@ def decide(
     session = session_hint or _resolve_session(db, session_token)
     user = db.get(User, session.user_id) if session else (db.get(User, user_id) if user_id else None)
 
+    # Device identity must be bound to the session that is being relied on. A caller
+    # may name a device, but it is only trusted when it is the device recorded on the
+    # session and owned by the same user; otherwise the request is treated as coming
+    # from an unregistered device (which default-deny refuses).
     device: Device | None = None
+    binding_errors: list[str] = []
     if device_uid:
         device = db.execute(select(Device).where(Device.device_uid == device_uid)).scalar_one_or_none()
+        if session is not None:
+            if session.device_id is None:
+                binding_errors.append(
+                    "device identity was supplied for a session that is not bound to an enrolled device"
+                )
+                device = None
+            elif device is not None and device.id != session.device_id:
+                binding_errors.append(
+                    "device identity does not match the device bound to this session"
+                )
+                device = None
+        if device is not None and user is not None and device.owner_user_id and device.owner_user_id != user.id:
+            binding_errors.append("device is enrolled to a different user")
+            device = None
     elif session and session.device_id:
         device = db.get(Device, session.device_id)
 
@@ -156,6 +175,15 @@ def decide(
         from qs_policy import AccessDecision
 
         decision = AccessDecision(Decision.DENY, reasons, risk_score=risk)
+
+    if binding_errors:
+        from qs_policy import AccessDecision
+
+        decision = AccessDecision(
+            Decision.DENY,
+            [*binding_errors, *(decision.reasons or [])],
+            risk_score=risk,
+        )
 
     record = PolicyDecisionRecord(
         user_id=user.id if user else None,
