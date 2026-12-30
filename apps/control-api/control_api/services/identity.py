@@ -24,6 +24,7 @@ from ..security import (
     verify_password,
     verify_totp,
 )
+from . import devices as device_service
 from . import events as event_service
 
 settings = get_settings()
@@ -43,6 +44,8 @@ def authenticate(
     password: str,
     totp_code: str | None = None,
     device_uid: str | None = None,
+    device_challenge: str | None = None,
+    device_signature: str | None = None,
     ip_address: str | None = None,
     user_agent: str | None = None,
 ) -> dict[str, Any]:
@@ -136,6 +139,7 @@ def authenticate(
             raise AuthError("Invalid multi-factor authentication code", reason="invalid_mfa")
 
     device: Device | None = None
+    device_proof = "none (no device)"
     if device_uid:
         device = db.execute(select(Device).where(Device.device_uid == device_uid)).scalar_one_or_none()
         if device and device.status == "revoked":
@@ -171,6 +175,52 @@ def authenticate(
                 ),
             )
             raise AuthError("Device is not enrolled to this account", reason="device_owner_mismatch", status_code=403)
+        if device and device_service.holds_own_key(device):
+            # The private key never left the device, so the password alone cannot
+            # stand in for it: the device signs the challenge it requested.
+            if not device_signature:
+                event_service.ingest(
+                    db,
+                    SecurityEventIn(
+                        event_type=EventType.LOGIN_FAILURE,
+                        severity="high",
+                        source="control-api",
+                        message=f"Login for {email} omitted the device proof required by '{device.name}'",
+                        subject=email,
+                        user_id=user.id,
+                        device_id=device.id,
+                        ip_address=ip_address,
+                        metadata={"reason": "device_proof_missing"},
+                    ),
+                )
+                raise AuthError(
+                    "Device proof-of-possession required: sign the challenge first",
+                    reason="device_proof_required",
+                    status_code=401,
+                )
+            if not device_service.verify_login_proof(
+                db, device, challenge=device_challenge, signature_b64=device_signature
+            ):
+                event_service.ingest(
+                    db,
+                    SecurityEventIn(
+                        event_type=EventType.LOGIN_FAILURE,
+                        severity="critical",
+                        source="control-api",
+                        message=f"Invalid device signature for '{device.name}' during login of {email}",
+                        subject=email,
+                        user_id=user.id,
+                        device_id=device.id,
+                        ip_address=ip_address,
+                        metadata={"reason": "device_proof_invalid", "algorithm": device.signing_algorithm},
+                    ),
+                )
+                raise AuthError("Device signature is not valid", reason="device_proof_invalid", status_code=401)
+            device_proof = device.signing_algorithm
+        elif device is not None:
+            device_proof = "none (server-managed development key)"
+        else:
+            device_proof = "none (no device)"
 
     raw_token, token_digest = generate_session_token()
     expires_at = session_expiry()
@@ -203,7 +253,11 @@ def authenticate(
         resource_type="session",
         resource_id=session.id,
         ip_address=ip_address,
-        details={"mfa": user.mfa_enabled, "device": device.device_uid if device else None},
+        details={
+            "mfa": user.mfa_enabled,
+            "device": device.device_uid if device else None,
+            "device_proof": device_proof,
+        },
     )
     event_service.ingest(
         db,

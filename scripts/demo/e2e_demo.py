@@ -104,6 +104,7 @@ class Demo:
         admin = self.login("admin@quantshield.example.com", "ChangeMe!QuantShield2026", "dev-admin-workstation")
         admin_headers = self.auth(admin["access_token"])
         self._check(bool(admin["access_token"]), f"administrator session created ({admin['user']['email']}, role {admin['user']['role']})")
+        admin_device_uid = (admin.get("device") or {}).get("device_uid") or "dev-admin-workstation"
 
         step("Administrator registers a user")
         suffix = int(time.time()) % 100000
@@ -192,6 +193,96 @@ class Demo:
             headers={"X-QS-Session-Token": session_token, "X-QS-Device-Id": "dev-not-registered"},
         )
         self._check(anonymous.status_code in (401, 403), f"gateway denied unregistered device: {anonymous.status_code} {safe_json(anonymous).get('decision')}")
+
+        step("A device that keeps its own key must prove possession to log in")
+        from qs_crypto import b64e, generate, sign
+
+        leaked = self.request(
+            "GET",
+            f"{self.gateway}/docs/handbook",
+            headers={"X-QS-Session-Token": session_token, "X-QS-Device-Id": admin_device_uid},
+        )
+        self._check(
+            leaked.status_code in (401, 403),
+            f"session refused when it names another account's device: {leaked.status_code} {safe_json(leaked).get('reasons')}",
+        )
+
+        device_key = generate("ML-DSA-65")
+        proof_device = self.request(
+            "POST",
+            f"{self.api}/api/devices",
+            headers=admin_headers,
+            json={
+                "name": f"Demo Proof Laptop {suffix}",
+                "platform": "macos",
+                "owner_user_id": user_id,
+                "public_key_b64": device_key.public_b64(),
+                "signing_algorithm": "ML-DSA-65",
+                "notes": "private key stays on the device; the control plane only holds the public half",
+            },
+        )
+        self._check(proof_device.status_code == 201, f"key-holding device registered: {proof_device.status_code}")
+        proof_record = proof_device.json()["device"]
+        proof_uid = proof_record["device_uid"]
+        trusted_proof = self.request(
+            "POST", f"{self.api}/api/devices/{proof_record['id']}/trust", headers=admin_headers, json={"trust_level": 45}
+        )
+        self._check(
+            trusted_proof.status_code == 200,
+            f"proof device trusted at level {trusted_proof.json()['device']['trust_level']}",
+        )
+
+        unsigned = self.request(
+            "POST",
+            f"{self.api}/api/auth/login",
+            json={"email": demo_email, "password": "DemoUser!QuantShield2026", "device_uid": proof_uid},
+        )
+        self._check(
+            unsigned.status_code == 401,
+            f"password alone is refused for a key-holding device: {unsigned.status_code}",
+        )
+
+        challenge_body = self.request(
+            "POST", f"{self.api}/api/auth/device-challenge", json={"device_uid": proof_uid}
+        ).json()
+        challenge = challenge_body["challenge"]
+        signature = b64e(sign("ML-DSA-65", device_key.private_seed, challenge.encode()))
+        proven = self.request(
+            "POST",
+            f"{self.api}/api/auth/login",
+            json={
+                "email": demo_email,
+                "password": "DemoUser!QuantShield2026",
+                "device_uid": proof_uid,
+                "device_challenge": challenge,
+                "device_signature": signature,
+            },
+        )
+        self._check(
+            proven.status_code == 200,
+            f"ML-DSA-65 signature over the challenge accepted: {proven.status_code}",
+        )
+        proven_headers = {
+            "X-QS-Session-Token": proven.json()["session_token"],
+            "X-QS-Device-Id": proof_uid,
+        }
+        served = self.request("GET", f"{self.gateway}/docs/handbook", headers=proven_headers)
+        self._check(
+            served.status_code == 200 and served.headers.get("x-qs-decision") == "ALLOW",
+            f"gateway serves the proven device: {served.status_code} {served.headers.get('x-qs-decision')}",
+        )
+        replayed = self.request(
+            "POST",
+            f"{self.api}/api/auth/login",
+            json={
+                "email": demo_email,
+                "password": "DemoUser!QuantShield2026",
+                "device_uid": proof_uid,
+                "device_challenge": challenge,
+                "device_signature": signature,
+            },
+        )
+        self._check(replayed.status_code == 401, f"replayed challenge refused: {replayed.status_code}")
 
         step("User encrypts a demonstration file (ML-KEM-768 + AES-256-GCM)")
         content = (

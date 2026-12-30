@@ -90,7 +90,7 @@ gateway API key. `/health`, `/status` and `POST /authorize` remain the machine-f
 .venv/bin/quantshield-demo            # or: .venv/bin/python scripts/demo/e2e_demo.py
 ```
 
-22 steps / **43 checks**, all passing on the current commit, including:
+23 steps / **50 checks**, all passing on the current commit, including:
 
 1. administrator login on an enrolled device, with an audit record;
 2. ALLOW through the gateway for a permitted resource (decision latency recorded);
@@ -100,23 +100,38 @@ gateway API key. `/health`, `/status` and `POST /authorize` remain the machine-f
 6. deliberate ciphertext tampering → AEAD authentication failure, `data.integrity.failure` event,
    `DAT-001` alert, dashboard visibility;
 7. encrypted + signed backup, verified restore into a disposable directory, byte-for-byte check;
-8. audit hash-chain verification.
+8. a device that holds its own ML-DSA key: login without a signature is refused, the signed
+   challenge is accepted, and the replayed challenge is refused again;
+9. audit hash-chain verification.
 
 The JSON result is written to `var/demo_report.json`. The demo creates its own users, devices and
 files in an isolated `var/` tree; it does not depend on pre-existing state.
 
+### Verify it as an attacker, not as the author
+
+```bash
+.venv/bin/python scripts/demo/verify_live.py   # 32 checks against a running stack
+```
+
+`verify_live.py` is a second client, written separately from the demo, that tries the things an
+attacker would: forged and borrowed sessions, a signature from the wrong key, a replayed
+challenge, plaintext on disk, a tampered envelope, a revoked device, and an API that claims a
+capability it does not have. It exits non-zero the moment the platform becomes permissive, and CI
+runs it after the demo on every push.
+
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q          # 124 tests, all passing
+.venv/bin/python -m pytest -q          # 141 tests, all passing
 scripts/test/run_tests.sh --with-demo  # tests + dashboard build + e2e demo, writes var/test_report.txt
 ```
 
 | Suite | Tests | Focus |
 | --- | --- | --- |
 | `tests/unit` | 46 | FIPS 203/204 vectors and sizes, policy engine, detection rules, DataGuard, RecoveryGuard, agent modules |
-| `tests/integration` | 56 | identity, devices, access decisions, files, gateway enforcement, agent APIs, recovery approval, API surface |
-| `tests/security` | 11 | tampered JWTs, forged/replayed gateway signatures, default deny, privilege escalation, ciphertext tampering, revoked keys, nonce replay, audit tamper detection |
+| `tests/integration` | 58 | identity, devices, access decisions, files, gateway enforcement, agent APIs, recovery approval, API surface |
+| `tests/security` | 26 | tampered JWTs, forged/replayed gateway signatures, default deny, privilege escalation, ciphertext tampering, revoked keys, nonce replay, audit tamper detection, session↔device binding, device proof-of-possession |
+| `tests/performance` | 5 | documented latency budget (TD-04) |
 | `tests/recovery` | 6 | backup tamper detection, manifest signature, wrong KEK, restore refusal, read-only storage |
 | `tests/performance` | 5 | budgets; measured on the development container: ML-KEM-768 encap+decap p95 **0.27 ms**, ML-DSA-65 sign+verify p95 **0.80 ms**, AES-256-GCM **430 MiB/s**, policy evaluation p95 **0.008 ms**, anomaly scoring **5.5 ms** |
 
@@ -146,6 +161,11 @@ Implemented and testable:
 * Device identity is bound to the session: a session only inherits the trust of the device recorded
   at login, the request header cannot name a different device, and login refuses a device enrolled
   to another account (`tests/security/test_device_binding.py`).
+* A device whose private key never left it must **prove possession** before it gets a session:
+  `POST /api/auth/device-challenge` issues a single-use nonce, the device signs it with its ML-DSA
+  key, and `POST /api/auth/login` verifies the signature and consumes it (`tests/security/test_device_proof.py`).
+  Devices created with `generate_server_key=true` are the development software-key mode — the
+  control plane generated and still wraps that key, so a password is all they can present.
 * Private key material is wrapped with a master key held outside the database.
 * Audit entries chain `prev_hash → entry_hash`; modifying, deleting or reordering an entry is
   detectable via `/api/audit/verify`.
